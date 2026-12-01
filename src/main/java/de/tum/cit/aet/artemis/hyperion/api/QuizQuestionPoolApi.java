@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
@@ -65,12 +66,24 @@ public class QuizQuestionPoolApi implements AbstractApi {
     }
 
     /**
-     * Batch-loads full pool items with question data for the specified IDs.
+     * Loads the questions a student may still see in an allocated practice session.
      *
-     * @param itemIds the IDs of the items to load
-     * @return the list of loaded pool items
+     * @param courseId the ID of the course
+     * @param itemIds  the IDs of the allocated questions
+     * @return the eligible pool items
      */
-    public List<QuizQuestionPoolItem> findAllById(Collection<Long> itemIds) {
-        return itemRepository.findAllById(itemIds);
+    public List<QuizQuestionPoolItem> findPracticeEligibleItemsById(long courseId, Collection<Long> itemIds) {
+        return itemRepository.findPracticeEligibleItemsById(courseId, itemIds);
+    }
+
+    /**
+     * Checks the source material of a saved review independently of the current pool.
+     *
+     * @param courseId       the ID of the course
+     * @param lectureUnitIds the sources of the saved questions
+     * @return the units whose material is visible to students
+     */
+    public Set<Long> findVisiblePracticeLectureUnitIds(long courseId, Collection<Long> lectureUnitIds) {
+        return itemRepository.findVisiblePracticeLectureUnitIds(courseId, lectureUnitIds);
     }
 }

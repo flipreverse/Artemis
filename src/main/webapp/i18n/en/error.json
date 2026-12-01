@@ -11,6 +11,9 @@
             "linksNotAllowed": "Symbolic links and submodules are not allowed: {{ path }}",
             "fileTooLarge": "The file exceeds the limit of {{ limit }} bytes: {{ path }}"
         },
+        "noQuestionsAvailable": "No practice questions are available for this course.",
+        "sessionAlreadyCompleted": "This practice quiz has already been completed.",
+        "sessionNotCompleted": "Complete the practice quiz before opening its review.",
         "quizQuestionPoolModelNotConfigured": "Smart Quizzes is not set up on this server. Ask your administrator to assign its language models.",
         "tumLiveUploadInProgress": "This video is already being uploaded or converted by TUM.Live.",
         "tumLiveUploadNoLongerPending": "This upload is no longer pending.",

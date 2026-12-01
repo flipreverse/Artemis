@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.hyperion.repository;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -41,17 +42,25 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 @Conditional(HyperionEnabled.class)
 public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<QuizQuestionPoolItem, Long> {
 
+    // Pool questions can draw on the whole PDF. A deck stays ineligible until every current slide is visible in the student version.
+    String VISIBLE_PRACTICE_LECTURE_UNITS = """
+            SELECT lu.id FROM LectureUnit lu
+                LEFT JOIN Attachment attachment ON attachment.attachmentVideoUnit.id = lu.id
+            WHERE lu.lecture.course.id = :courseId
+                AND (lu.releaseDate IS NULL OR lu.releaseDate <= CURRENT_TIMESTAMP)
+                AND (attachment.releaseDate IS NULL OR attachment.releaseDate <= CURRENT_TIMESTAMP)
+                AND NOT EXISTS (SELECT 1 FROM Slide slide WHERE slide.attachmentVideoUnit.id = lu.id AND slide.superseded = FALSE AND slide.hidden IS NOT NULL)
+            """;
+
     String PRACTICE_ELIGIBLE_ITEMS = """
             FROM QuizQuestionPoolItem item
-                JOIN LectureUnit lu ON item.lectureUnitId = lu.id
             WHERE item.course.id = :courseId
-                AND (lu.releaseDate IS NULL OR lu.releaseDate <= CURRENT_TIMESTAMP)
                 AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
                 AND item.materialChanged = FALSE
                 AND item.question IS NOT NULL
                 AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
                     OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
-            """;
+            """ + " AND item.lectureUnitId IN (" + VISIBLE_PRACTICE_LECTURE_UNITS + ") ";
 
     /**
      * Returns one page of a course's items in pool order, optionally only those of one competency.
@@ -75,7 +84,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Finds lightweight candidate metadata for all items of a course that are eligible for adaptive practice quizzing: the same review rules as
-     * {@link #findAllForSelection} apply, and the item's lecture unit must be released.
+     * {@link #findAllForSelection} apply, and the item's source material must be fully visible to students.
      * Selects only ID, competency ID, and difficulty to avoid loading full question JSON for candidates that are not sampled.
      *
      * @param courseId the course ID
@@ -96,6 +105,22 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      */
     @Query("SELECT EXISTS (" + PRACTICE_ELIGIBLE_ITEMS + ")")
     boolean hasPracticeEligibleQuestions(@Param("courseId") long courseId);
+
+    /**
+     * @param courseId the course being practised
+     * @param itemIds  the items allocated to a practice session
+     * @return the items still eligible to serve to the student
+     */
+    @Query("SELECT item " + PRACTICE_ELIGIBLE_ITEMS + " AND item.id IN :itemIds")
+    List<QuizQuestionPoolItem> findPracticeEligibleItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * @param courseId       the course being practised
+     * @param lectureUnitIds the sources of a completed session's questions
+     * @return the source units whose material is visible to students
+     */
+    @Query(VISIBLE_PRACTICE_LECTURE_UNITS + " AND lu.id IN :lectureUnitIds")
+    Set<Long> findVisiblePracticeLectureUnitIds(@Param("courseId") long courseId, @Param("lectureUnitIds") Collection<Long> lectureUnitIds);
 
     /**
      * Returns one page of the items flagged for review, those awaiting a decision first and then in pool order.

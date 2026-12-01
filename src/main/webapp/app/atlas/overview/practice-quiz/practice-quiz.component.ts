@@ -1,7 +1,8 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { EMPTY, Observable, Subscription, catchError, forkJoin, of, throwError } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheck, faHistory, faListCheck, faPlay, faRedo } from '@fortawesome/free-solid-svg-icons';
@@ -11,6 +12,8 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
+import { translationNotFoundMessage } from 'app/core/config/translation.config';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { parseJson } from 'app/foundation/util/json.util';
 import { PracticeQuizService } from 'app/atlas/overview/practice-quiz/practice-quiz.service';
@@ -49,19 +52,22 @@ import { Result } from 'app/exercise/shared/entities/result/result.model';
     ],
 })
 export class PracticeQuizComponent implements OnInit, OnDestroy {
-    // 1. All inject() calls strictly before any other class members
     private readonly route = inject(ActivatedRoute);
     private readonly practiceQuizService = inject(PracticeQuizService);
     private readonly alertService = inject(AlertService);
     private readonly quizService = inject(ArtemisQuizService);
 
-    // 2. Component inputs & signals
+    private readonly translateService = inject(TranslateService);
+    private readonly locale = getCurrentLocaleSignal(this.translateService);
+    protected readonly pointsFormat = computed(() => new Intl.NumberFormat(this.locale(), { maximumFractionDigits: 1 }));
+    protected readonly percentageFormat = computed(() => new Intl.NumberFormat(this.locale(), { style: 'percent', maximumFractionDigits: 0 }));
+
     readonly activeCourseId = signal<number | undefined>(undefined);
 
     readonly state = signal<'OVERVIEW' | 'QUIZ' | 'REVIEW' | 'UNAVAILABLE'>('OVERVIEW');
     readonly isLoading = signal<boolean>(false);
     readonly isSubmitting = signal<boolean>(false);
-    readonly errorMessage = signal<string | null>(null);
+    readonly errorMessageKey = signal<string | null>(null);
 
     readonly currentSession = signal<PracticeSessionDTO | null>(null);
     readonly reviewSession = signal<PracticeSessionReviewDTO | null>(null);
@@ -100,7 +106,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                     this.resetView();
                     this.pastSessions.set([]);
                     this.practiceReady.set(undefined);
-                    this.errorMessage.set(null);
+                    this.errorMessageKey.set(null);
                 }
                 this.activeCourseId.set(id);
                 this.loadOverview();
@@ -154,7 +160,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         }
 
         this.isLoading.set(true);
-        this.errorMessage.set(null);
+        this.errorMessageKey.set(null);
 
         // Check for an active session in progress first
         this.courseRequests.add(
@@ -185,7 +191,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                 },
                 error: (err) => {
                     this.isLoading.set(false);
-                    this.errorMessage.set(this.readableError(err, 'Failed to load past sessions.'));
+                    this.errorMessageKey.set(this.errorKey(err, 'artemisApp.courseOverview.practiceQuiz.errors.history'));
                 },
             }),
         );
@@ -201,7 +207,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         }
 
         this.isLoading.set(true);
-        this.errorMessage.set(null);
+        this.errorMessageKey.set(null);
 
         this.courseRequests.add(
             this.guardPracticeAccess(this.practiceQuizService.startSession(cId)).subscribe({
@@ -217,9 +223,9 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                         this.backToOverview();
                         return;
                     }
-                    const msg = this.readableError(err, 'Failed to start the practice quiz.');
+                    const msg = this.errorKey(err, 'artemisApp.courseOverview.practiceQuiz.errors.start');
                     this.alertService.error(msg);
-                    this.errorMessage.set(msg);
+                    this.errorMessageKey.set(msg);
                 },
             }),
         );
@@ -235,7 +241,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         }
 
         this.isLoading.set(true);
-        this.errorMessage.set(null);
+        this.errorMessageKey.set(null);
 
         this.courseRequests.add(
             this.guardPracticeAccess(this.practiceQuizService.resumeSession(cId, sessionId)).subscribe({
@@ -245,9 +251,9 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                 },
                 error: (err) => {
                     this.isLoading.set(false);
-                    const msg = this.readableError(err, 'Failed to resume the practice session.');
+                    const msg = this.errorKey(err, 'artemisApp.courseOverview.practiceQuiz.errors.resume');
                     this.alertService.error(msg);
-                    this.errorMessage.set(msg);
+                    this.errorMessageKey.set(msg);
                 },
             }),
         );
@@ -288,7 +294,10 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
      */
     questionTooltip(questionId: number, maxPoints: number): string {
         const score = this.questionScores()[questionId] ?? 0;
-        return `${score}/${maxPoints} P`;
+        return this.translateService.instant('artemisApp.courseOverview.practiceQuiz.scoreTooltip', {
+            score: this.pointsFormat().format(score),
+            max: this.pointsFormat().format(maxPoints),
+        });
     }
 
     /**
@@ -314,7 +323,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         }
 
         this.isSubmitting.set(true);
-        this.errorMessage.set(null);
+        this.errorMessageKey.set(null);
 
         const answers: SubmittedAnswerFromLiveClientDTO[] = this.activeQuestions().map((q) => {
             const selected = this.selectedAnswerOptions()[q.id!] ?? [];
@@ -337,9 +346,9 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                 },
                 error: (err) => {
                     this.isSubmitting.set(false);
-                    const msg = this.readableError(err, 'Failed to submit quiz.');
+                    const msg = this.errorKey(err, 'artemisApp.courseOverview.practiceQuiz.errors.submit');
                     this.alertService.error(msg);
-                    this.errorMessage.set(msg);
+                    this.errorMessageKey.set(msg);
                 },
             }),
         );
@@ -350,12 +359,12 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
      */
     openReview(sessionId: number): void {
         const cId = this.activeCourseId();
-        if (!cId) {
+        if (!cId || this.isLoading()) {
             return;
         }
 
         this.isLoading.set(true);
-        this.errorMessage.set(null);
+        this.errorMessageKey.set(null);
 
         this.courseRequests.add(
             this.guardPracticeAccess(this.practiceQuizService.getSessionReview(cId, sessionId)).subscribe({
@@ -365,7 +374,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                 },
                 error: (err) => {
                     this.isLoading.set(false);
-                    const msg = this.readableError(err, 'Failed to load session review.');
+                    const msg = this.errorKey(err, 'artemisApp.courseOverview.practiceQuiz.errors.review');
                     this.alertService.error(msg);
                 },
             }),
@@ -450,7 +459,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
 
     private resetView(): void {
         // An error of the quiz being left must not stay on the overview
-        this.errorMessage.set(null);
+        this.errorMessageKey.set(null);
         this.state.set('OVERVIEW');
         this.reviewSession.set(null);
         this.currentSession.set(null);
@@ -462,10 +471,15 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.reviewSubmittedResult.set(undefined);
     }
 
-    /**
-     * Returns the server's human-readable error title. Its `message` field holds a translation key such as `error.poolNotAvailable`.
-     */
-    private readableError(err: { error?: { title?: string } } | undefined, fallback: string): string {
-        return err?.error?.title || fallback;
+    /** Prefer a localized server reason over the message for the failed operation. */
+    private errorKey(err: HttpErrorResponse, fallback: string): string {
+        const key: unknown = err?.error?.message;
+        if (typeof key === 'string' && key.startsWith('error.')) {
+            const translated = this.translateService.instant(key);
+            if (translated !== key && !translated.startsWith(translationNotFoundMessage)) {
+                return key;
+            }
+        }
+        return fallback;
     }
 }

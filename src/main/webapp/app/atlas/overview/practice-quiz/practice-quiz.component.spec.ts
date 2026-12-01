@@ -5,7 +5,6 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MockComponent, MockPipe, MockProvider } from 'ng-mocks';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { PracticeQuizComponent } from 'app/atlas/overview/practice-quiz/practice-quiz.component';
 import { PracticeQuizService } from 'app/atlas/overview/practice-quiz/practice-quiz.service';
@@ -15,8 +14,13 @@ import { ScoringType } from 'app/quiz/shared/entities/quiz-question.model';
 import { QuizSubmission } from 'app/quiz/shared/entities/quiz-submission.model';
 import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multiple-choice-question/multiple-choice-question.component';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
-import { TranslateService } from '@ngx-translate/core';
-import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { TranslateService, provideTranslateService } from '@ngx-translate/core';
+import enDashboard from 'src/main/webapp/i18n/en/student-dashboard.json';
+import deDashboard from 'src/main/webapp/i18n/de/student-dashboard.json';
+import enGlobal from 'src/main/webapp/i18n/en/global.json';
+import deGlobal from 'src/main/webapp/i18n/de/global.json';
+import enErrors from 'src/main/webapp/i18n/en/error.json';
+import deErrors from 'src/main/webapp/i18n/de/error.json';
 
 describe('PracticeQuizComponent', () => {
     let fixture: ComponentFixture<PracticeQuizComponent>;
@@ -83,12 +87,12 @@ describe('PracticeQuizComponent', () => {
     beforeEach(async () => {
         paramMap = new BehaviorSubject(convertToParamMap({ courseId: '1' }));
         await TestBed.configureTestingModule({
-            imports: [PracticeQuizComponent, MockPipe(ArtemisDatePipe), MockPipe(ArtemisTranslatePipe), MockComponent(MultipleChoiceQuestionComponent)],
+            imports: [PracticeQuizComponent, MockPipe(ArtemisDatePipe), MockComponent(MultipleChoiceQuestionComponent)],
             providers: [
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 MockProvider(AlertService),
-                { provide: TranslateService, useClass: MockTranslateService },
+                provideTranslateService(),
                 MockProvider(PracticeQuizService),
                 {
                     provide: ActivatedRoute,
@@ -100,6 +104,11 @@ describe('PracticeQuizComponent', () => {
                 },
             ],
         }).compileComponents();
+
+        const translateService = TestBed.inject(TranslateService);
+        translateService.setTranslation('en', { ...enDashboard, ...enGlobal, ...enErrors });
+        translateService.setTranslation('de', { ...deDashboard, ...deGlobal, ...deErrors });
+        translateService.use('en');
 
         fixture = TestBed.createComponent(PracticeQuizComponent);
         component = fixture.componentInstance;
@@ -272,7 +281,7 @@ describe('PracticeQuizComponent', () => {
 
         expect(component.practiceReady()).toBe(false);
         expect(component.pastSessions()).toEqual([mockSummary]);
-        expect(component.errorMessage()).toBeNull();
+        expect(component.errorMessageKey()).toBeNull();
         expect(alert).not.toHaveBeenCalled();
     });
 
@@ -304,7 +313,7 @@ describe('PracticeQuizComponent', () => {
     it('should generate question tooltip in review mode and support navigateToQuestion', () => {
         component.setupReview(mockReview);
 
-        expect(component.questionTooltip(101, 2)).toBe('2/2 P');
+        expect(component.questionTooltip(101, 2)).toBe('2 / 2 points');
         expect(component.reviewQuestions()[0].scoringType).toBe(ScoringType.ALL_OR_NOTHING);
         expect(component.reviewSubmittedResult()).toBeDefined();
         const submission = component.reviewSubmittedResult()?.submission;
@@ -348,6 +357,53 @@ describe('PracticeQuizComponent', () => {
         expect(component.reviewSelectedAnswerOptions()[101][0].id).toBe(201);
         expect(component.questionScores()[101]).toBe(2);
         expect(component.currentSession()).toBeNull();
+    });
+
+    it('opens only one review while the selected review is loading', () => {
+        const pendingReview = new Subject<PracticeSessionReviewDTO>();
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary, { ...mockSummary, id: 43 }]));
+        const getReview = vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(pendingReview);
+        fixture.detectChanges();
+
+        const reviewButtons = Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('tbody button'));
+        reviewButtons[0].click();
+        reviewButtons[1].click();
+        expect(getReview).toHaveBeenCalledExactlyOnceWith(1, 42);
+        expect(component.isLoading()).toBe(true);
+        pendingReview.next(mockReview);
+        expect(component.reviewSession()?.id).toBe(42);
+        expect(component.isLoading()).toBe(false);
+    });
+
+    it('switches the practice workflow, navigation labels and scores to German', () => {
+        const pendingSubmit = new Subject<PracticeSessionReviewDTO>();
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([{ ...mockSummary, score: 1.5 }]));
+        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(pendingSubmit);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Past Quizzes');
+
+        TestBed.inject(TranslateService).use('de');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Bisherige Quizze');
+        expect(fixture.nativeElement.querySelector('tbody').textContent).toContain('1,5 / 2');
+        expect(fixture.nativeElement.querySelector('tbody button').textContent).toBe('Auswertung ansehen');
+
+        fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]').click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('1 Frage · Übung');
+        expect(fixture.nativeElement.querySelector('.quiz-nav-step').getAttribute('aria-label')).toBe('Frage 1');
+        component.submitQuiz();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Wird abgegeben…');
+
+        pendingSubmit.next(mockReview);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Smart-Quiz-Auswertung');
+        expect(fixture.nativeElement.textContent).toContain('Erneut üben');
+        expect(component.questionTooltip(101, 2)).toBe('2 / 2 Punkte');
     });
 
     it('should open review of past session and return back to overview', () => {
@@ -425,12 +481,12 @@ describe('PracticeQuizComponent', () => {
         vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(throwError(() => ({})));
         component.ngOnInit();
         component.submitQuiz();
-        expect(component.errorMessage()).not.toBeNull();
+        expect(component.errorMessageKey()).not.toBeNull();
 
         component.backToOverview();
 
         expect(component.state()).toBe('OVERVIEW');
-        expect(component.errorMessage()).toBeNull();
+        expect(component.errorMessageKey()).toBeNull();
     });
 
     it('should keep the review open while a new quiz from Practice Again is still loading', () => {
@@ -479,34 +535,37 @@ describe('PracticeQuizComponent', () => {
         expect(component.isLoading()).toBe(false);
     });
 
-    it('should show the readable server error instead of its translation key when generation fails', () => {
+    it('uses the localized reason from the server when practice fails', () => {
         vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
         vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
         vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(
-            throwError(() => ({ error: { title: 'Quiz question pool service is not available', message: 'error.poolNotAvailable' } })),
+            throwError(() => ({ error: { title: 'This practice session has already been completed', message: 'error.sessionAlreadyCompleted' } })),
         );
 
-        component.ngOnInit();
+        fixture.detectChanges();
         component.startNewQuiz();
 
         expect(component.state()).toBe('OVERVIEW');
         expect(component.isLoading()).toBe(false);
-        expect(component.errorMessage()).toBe('Quiz question pool service is not available');
+        expect(component.errorMessageKey()).toBe('error.sessionAlreadyCompleted');
+        TestBed.inject(TranslateService).use('de');
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Dieses Übungsquiz wurde bereits abgeschlossen.');
     });
 
-    it('should fall back to a default message when an error has no title', () => {
+    it('falls back to the localized operation message for an unknown or missing error key', () => {
         vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(throwError(() => ({})));
-        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(throwError(() => ({ error: { message: 'error.http.500' } })));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(throwError(() => ({ error: { message: 'error.unknownServerKey' } })));
 
         component.ngOnInit();
-        expect(component.errorMessage()).toBe('Failed to load past sessions.');
+        expect(component.errorMessageKey()).toBe('artemisApp.courseOverview.practiceQuiz.errors.history');
 
         component.setupQuizSession(mockSession);
         vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(throwError(() => ({})));
         component.submitQuiz();
         expect(component.isSubmitting()).toBe(false);
         expect(component.state()).toBe('QUIZ');
-        expect(component.errorMessage()).toBe('Failed to submit quiz.');
+        expect(component.errorMessageKey()).toBe('artemisApp.courseOverview.practiceQuiz.errors.submit');
 
         vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(throwError(() => ({})));
         component.openReview(42);

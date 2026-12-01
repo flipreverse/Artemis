@@ -5,19 +5,29 @@
             <div>
                 <h2 class="text-2xl font-bold flex items-center gap-2.5">
                     <fa-icon [icon]="faListCheck" class="text-primary" />
-                    <span>Smart Quiz</span>
-                    <span class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200"> exploratory </span>
+                    <span jhiTranslate="artemisApp.courseOverview.practiceQuiz.title"></span>
+                    <span
+                        class="text-xs font-normal px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200"
+                        jhiTranslate="artemisApp.courseOverview.practiceQuiz.exploratory"
+                    ></span>
                 </h2>
-                <p class="text-sm text-muted-color mt-1">Practice course concepts on-demand. These quizzes do not affect your grade.</p>
+                <p class="text-sm text-muted-color mt-1" jhiTranslate="artemisApp.courseOverview.practiceQuiz.description"></p>
             </div>
         </div>
     }
 
     <!-- Error Banner -->
-    @if (errorMessage()) {
+    @if (errorMessageKey(); as errorKey) {
         <div class="mb-4 p-3 rounded-lg border border-state-danger text-state-danger bg-surface-sunken flex items-center justify-between">
-            <span>{{ errorMessage() }}</span>
-            <button type="button" class="text-state-danger hover:opacity-75 font-bold px-2" (click)="errorMessage.set(null)">✕</button>
+            <span [jhiTranslate]="errorKey"></span>
+            <button
+                type="button"
+                class="text-state-danger hover:opacity-75 font-bold px-2"
+                [attr.aria-label]="'entity.action.close' | artemisTranslate"
+                (click)="errorMessageKey.set(null)"
+            >
+                ✕
+            </button>
         </div>
     }
 
@@ -41,15 +51,15 @@
                         } @else if (practiceReady() === undefined && !isLoading()) {
                             <p class="text-sm text-muted-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.readinessUnavailable"></p>
                         } @else {
-                            <h3 class="text-lg font-bold text-color mb-1">Generate a Practice Quiz</h3>
-                            <p class="text-sm text-muted-color mb-0">Questions are dynamically sampled from the course question pool.</p>
+                            <h3 class="text-lg font-bold text-color mb-1" jhiTranslate="artemisApp.courseOverview.practiceQuiz.generateTitle"></h3>
+                            <p class="text-sm text-muted-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.generateDescription"></p>
                         }
                     </div>
                 </div>
                 @if (practiceReady()) {
                     <button tumAetUiButton type="button" data-testid="start-practice-quiz" [disabled]="isLoading()" (click)="startNewQuiz()">
                         <fa-icon [icon]="faPlay" class="me-1" />
-                        <span>{{ isLoading() ? 'Generating...' : 'Generate Quiz' }}</span>
+                        <span [jhiTranslate]="isLoading() ? 'artemisApp.courseOverview.practiceQuiz.generating' : 'artemisApp.courseOverview.practiceQuiz.generateQuiz'"></span>
                     </button>
                 }
             </div>
@@ -58,13 +68,13 @@
             <div class="bg-surface-card border border-surface-200 rounded-xl p-6 shadow-sm">
                 <h3 class="text-base font-bold text-color mb-4 flex items-center gap-2">
                     <fa-icon [icon]="faHistory" class="text-muted-color" />
-                    Past Quizzes
+                    <span jhiTranslate="artemisApp.courseOverview.practiceQuiz.pastQuizzes"></span>
                 </h3>
 
                 @if (isLoading()) {
                     <div class="text-center py-8 text-muted-color">
                         <span class="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin me-2"></span>
-                        Loading...
+                        <span jhiTranslate="loading"></span>
                     </div>
                 } @else if (pastSessions().length === 0) {
                     <div class="text-center py-8 bg-surface-sunken rounded-lg border border-dashed border-surface-200">
@@ -76,11 +86,11 @@
                             <thead class="bg-surface-sunken text-muted-color text-xs uppercase font-semibold border-b border-surface-200">
                                 <tr>
                                     <th class="px-4 py-3">#</th>
-                                    <th class="px-4 py-3">Date</th>
-                                    <th class="px-4 py-3">Status</th>
-                                    <th class="px-4 py-3">Score</th>
-                                    <th class="px-4 py-3">Percentage</th>
-                                    <th class="px-4 py-3 text-end">Action</th>
+                                    <th class="px-4 py-3" jhiTranslate="artemisApp.courseOverview.practiceQuiz.date"></th>
+                                    <th class="px-4 py-3" jhiTranslate="artemisApp.quizExercise.status"></th>
+                                    <th class="px-4 py-3" jhiTranslate="artemisApp.studentDashboard.cardScore"></th>
+                                    <th class="px-4 py-3" jhiTranslate="artemisApp.courseOverview.practiceQuiz.percentage"></th>
+                                    <th class="px-4 py-3 text-end" jhiTranslate="entity.actions"></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-surface-200">
@@ -95,29 +105,42 @@
                                                 [class.border-state-success]="s.completed"
                                                 [class.text-state-warning]="!s.completed"
                                                 [class.border-state-warning]="!s.completed"
-                                            >
-                                                {{ s.completed ? 'Completed' : 'In Progress' }}
-                                            </span>
+                                                [jhiTranslate]="s.completed ? 'completed' : 'artemisApp.courseOverview.practiceQuiz.inProgress'"
+                                            ></span>
                                         </td>
                                         <td class="px-4 py-3">
                                             @if (s.completed && s.score !== undefined && s.score !== null && s.maxPoints !== undefined && s.maxPoints !== null) {
-                                                <span class="font-semibold">{{ s.score | number: '1.0-1' }}</span> / {{ s.maxPoints | number: '1.0-1' }}
+                                                <span class="font-semibold">{{ pointsFormat().format(s.score) }}</span> / {{ pointsFormat().format(s.maxPoints) }}
                                             } @else {
                                                 <span class="text-muted-color">-</span>
                                             }
                                         </td>
                                         <td class="px-4 py-3">
                                             @if (s.completed && s.score !== undefined && s.score !== null && s.maxPoints !== undefined && s.maxPoints !== null && s.maxPoints > 0) {
-                                                <span class="font-medium">{{ (s.score / s.maxPoints) * 100 | number: '1.0-0' }}%</span>
+                                                <span class="font-medium">{{ percentageFormat().format(s.score / s.maxPoints) }}</span>
                                             } @else {
                                                 <span class="text-muted-color">-</span>
                                             }
                                         </td>
                                         <td class="px-4 py-3 text-end">
                                             @if (s.completed) {
-                                                <button tumAetUiButton type="button" size="small" variant="outlined" (click)="openReview(s.id)">Review</button>
+                                                <button
+                                                    tumAetUiButton
+                                                    type="button"
+                                                    size="small"
+                                                    variant="outlined"
+                                                    [disabled]="isLoading()"
+                                                    (click)="openReview(s.id)"
+                                                    jhiTranslate="artemisApp.courseOverview.practiceQuiz.review"
+                                                ></button>
                                             } @else {
-                                                <button tumAetUiButton type="button" size="small" (click)="resumeSession(s.id)">Resume</button>
+                                                <button
+                                                    tumAetUiButton
+                                                    type="button"
+                                                    size="small"
+                                                    (click)="resumeSession(s.id)"
+                                                    jhiTranslate="artemisApp.courseOverview.practiceQuiz.resume"
+                                                ></button>
                                             }
                                         </td>
                                     </tr>
@@ -136,18 +159,33 @@
                     <!-- Standard Artemis Quiz Header -->
                     <div id="quiz-header" class="flex items-center justify-between gap-2 pb-2 border-b border-surface-200 mb-4">
                         <div class="flex items-center gap-2.5">
-                            <h3 class="text-xl font-bold text-color mb-0">Smart Quiz</h3>
-                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200">
-                                {{ activeQuestions().length }} Questions • Practice
-                            </span>
+                            <h3 class="text-xl font-bold text-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.title"></h3>
+                            <span
+                                class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-muted-color border border-surface-200"
+                                [jhiTranslate]="
+                                    activeQuestions().length === 1
+                                        ? 'artemisApp.courseOverview.practiceQuiz.singleQuestion'
+                                        : 'artemisApp.courseOverview.practiceQuiz.questionCount'
+                                "
+                                [translateValues]="{ count: activeQuestions().length }"
+                            ></span>
                         </div>
                         <div class="flex items-center gap-2">
-                            <button tumAetUiButton type="button" severity="secondary" variant="outlined" size="small" [disabled]="isSubmitting()" (click)="backToOverview()">
-                                Cancel
-                            </button>
+                            <button
+                                tumAetUiButton
+                                type="button"
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                [disabled]="isSubmitting()"
+                                (click)="backToOverview()"
+                                jhiTranslate="entity.action.cancel"
+                            ></button>
                             <button tumAetUiButton type="button" size="small" [disabled]="isSubmitting()" (click)="submitQuiz()">
                                 <fa-icon [icon]="faCheck" class="me-1" />
-                                <span>{{ isSubmitting() ? 'Submitting...' : 'Submit Answers' }}</span>
+                                <span
+                                    [jhiTranslate]="isSubmitting() ? 'artemisApp.courseOverview.practiceQuiz.submitting' : 'artemisApp.courseOverview.practiceQuiz.submitAnswers'"
+                                ></span>
                             </button>
                         </div>
                     </div>
@@ -164,7 +202,7 @@
                                             class="quiz-nav-step multiplechoicecolor-question"
                                             (click)="navigateToQuestion(i)"
                                             [class.changed-question]="isAnswered(question.id!)"
-                                            [attr.aria-label]="'Question ' + (i + 1)"
+                                            [attr.aria-label]="'artemisApp.courseOverview.practiceQuiz.questionNumber' | artemisTranslate: { number: i + 1 }"
                                             [tumAetUiTooltip]="
                                                 (isAnswered(question.id!) ? 'artemisApp.quizExercise.explanationAnswered' : 'artemisApp.quizExercise.explanationNotAnswered')
                                                     | artemisTranslate
@@ -198,10 +236,22 @@
 
                             <!-- Bottom Submit Action -->
                             <div class="flex items-center justify-between pt-4 border-t border-surface-200">
-                                <button tumAetUiButton type="button" severity="secondary" variant="outlined" [disabled]="isSubmitting()" (click)="backToOverview()">Cancel</button>
+                                <button
+                                    tumAetUiButton
+                                    type="button"
+                                    severity="secondary"
+                                    variant="outlined"
+                                    [disabled]="isSubmitting()"
+                                    (click)="backToOverview()"
+                                    jhiTranslate="entity.action.cancel"
+                                ></button>
                                 <button tumAetUiButton type="button" [disabled]="isSubmitting()" (click)="submitQuiz()">
                                     <fa-icon [icon]="faCheck" class="me-1" />
-                                    <span>{{ isSubmitting() ? 'Submitting...' : 'Submit Answers' }}</span>
+                                    <span
+                                        [jhiTranslate]="
+                                            isSubmitting() ? 'artemisApp.courseOverview.practiceQuiz.submitting' : 'artemisApp.courseOverview.practiceQuiz.submitAnswers'
+                                        "
+                                    ></span>
                                 </button>
                             </div>
                         </div>
@@ -217,8 +267,11 @@
                     <!-- Standard Artemis Review Header with Score -->
                     <div id="quiz-header" class="flex flex-col md:flex-row items-center justify-between gap-4 pb-3 border-b border-surface-200 mb-4">
                         <div class="flex items-center gap-2.5">
-                            <h3 class="text-xl font-bold text-color mb-0">Smart Quiz Review</h3>
-                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-state-success border border-state-success"> Completed </span>
+                            <h3 class="text-xl font-bold text-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.reviewTitle"></h3>
+                            <span
+                                class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-sunken text-state-success border border-state-success"
+                                jhiTranslate="completed"
+                            ></span>
                         </div>
 
                         <!-- Standard Artemis Quiz Score -->
@@ -226,20 +279,27 @@
                             <div id="quiz-score" [class.incorrect]="(review.score ?? 0) < (review.maxPoints ?? 0)">
                                 <span class="colon-suffix" jhiTranslate="artemisApp.quizExercise.totalScore"></span>
                                 <span id="quiz-score-result">
-                                    {{ review.score | number: '1.0-1' }}/{{ review.maxPoints | number: '1.0-1' }} ({{
-                                        ((review.score ?? 0) / (review.maxPoints || 1)) * 100 | number: '1.0-0'
-                                    }}%)
+                                    {{ pointsFormat().format(review.score ?? 0) }}/{{ pointsFormat().format(review.maxPoints ?? 0) }} ({{
+                                        percentageFormat().format((review.score ?? 0) / (review.maxPoints || 1))
+                                    }})
                                 </span>
                             </div>
                         </div>
 
                         <div class="flex items-center gap-2">
-                            <button tumAetUiButton type="button" severity="secondary" variant="outlined" size="small" [disabled]="isLoading()" (click)="backToOverview()">
-                                Back to Overview
-                            </button>
+                            <button
+                                tumAetUiButton
+                                type="button"
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                [disabled]="isLoading()"
+                                (click)="backToOverview()"
+                                jhiTranslate="artemisApp.courseOverview.practiceQuiz.backToOverview"
+                            ></button>
                             <button tumAetUiButton type="button" size="small" [disabled]="isLoading() || !practiceReady()" (click)="startNewQuiz()">
                                 <fa-icon [icon]="faRedo" class="me-1" />
-                                <span>Practice Again</span>
+                                <span jhiTranslate="artemisApp.courseOverview.practiceQuiz.practiceAgain"></span>
                             </button>
                         </div>
                     </div>
@@ -256,7 +316,7 @@
                                             class="quiz-nav-step multiplechoicecolor-question"
                                             [class.changed-question]="isAnswered(question.id!)"
                                             (click)="navigateToQuestion(i)"
-                                            [attr.aria-label]="'Question ' + (i + 1)"
+                                            [attr.aria-label]="'artemisApp.courseOverview.practiceQuiz.questionNumber' | artemisTranslate: { number: i + 1 }"
                                             [tumAetUiTooltip]="questionTooltip(question.id!, question.points ?? 1)"
                                             tumAetUiTooltipPlacement="right"
                                         >
@@ -273,8 +333,8 @@
                                 class="text-sm text-muted-color mb-4"
                                 jhiTranslate="artemisApp.quizExercise.quizInstructions.result"
                                 [translateValues]="{
-                                    userScore: review.score | number: '1.0-1',
-                                    maxScore: review.maxPoints | number: '1.0-1',
+                                    userScore: pointsFormat().format(review.score ?? 0),
+                                    maxScore: pointsFormat().format(review.maxPoints ?? 0),
                                     percentage: ((review.score ?? 0) / (review.maxPoints || 1)) * 100 | number: '1.0-0',
                                 }"
                             ></p>
@@ -297,9 +357,15 @@
 
                             <!-- Bottom Return Action -->
                             <div class="flex justify-center pt-4">
-                                <button tumAetUiButton type="button" severity="secondary" variant="outlined" [disabled]="isLoading()" (click)="backToOverview()">
-                                    Back to Overview
-                                </button>
+                                <button
+                                    tumAetUiButton
+                                    type="button"
+                                    severity="secondary"
+                                    variant="outlined"
+                                    [disabled]="isLoading()"
+                                    (click)="backToOverview()"
+                                    jhiTranslate="artemisApp.courseOverview.practiceQuiz.backToOverview"
+                                ></button>
                             </div>
                         </div>
                     </div>

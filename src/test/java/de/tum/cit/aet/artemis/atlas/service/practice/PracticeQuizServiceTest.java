@@ -98,6 +98,7 @@ class PracticeQuizServiceTest {
             QuizQuestionPoolItem item = new QuizQuestionPoolItem();
             item.setId(i);
             item.setCompetencyId(100L);
+            item.setLectureUnitId(200L);
             item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
 
             GeneratedQuizAnswerOptionDTO opt1 = new GeneratedQuizAnswerOptionDTO("Option 1", true, "Hint 1", "Explanation 1");
@@ -116,7 +117,7 @@ class PracticeQuizServiceTest {
                 .toList();
 
         when(quizQuestionPoolApi.getPracticeEligibleQuestionCandidates(course.getId())).thenReturn(candidates);
-        when(quizQuestionPoolApi.findAllById(anyCollection())).thenReturn(poolItems);
+        when(quizQuestionPoolApi.findPracticeEligibleItemsById(eq(course.getId()), anyCollection())).thenReturn(poolItems);
         when(courseCompetencyRepository.findAllForCourse(course.getId())).thenReturn(Set.of());
         when(practiceSessionRepository.save(any(PracticeSession.class))).thenAnswer(invocation -> {
             PracticeSession ps = invocation.getArgument(0);
@@ -171,7 +172,7 @@ class PracticeQuizServiceTest {
 
         when(practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(100L, course.getId(), student.getId())).thenReturn(session);
         when(practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(100L)).thenReturn(logs);
-        when(quizQuestionPoolApi.findAllById(anyCollection())).thenReturn(poolItems.subList(0, 2));
+        when(quizQuestionPoolApi.findPracticeEligibleItemsById(eq(course.getId()), anyCollection())).thenReturn(poolItems.subList(0, 2));
         when(practiceLogRepository.completeSessionWithLogs(eq(100L), eq(1.0), eq(2.0), any(ZonedDateTime.class), eq(logs))).thenReturn(true);
 
         // Answer 1: selected option 0 (correct) -> score 1.0
@@ -203,7 +204,7 @@ class PracticeQuizServiceTest {
 
         when(practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(100L, course.getId(), student.getId())).thenReturn(session);
         when(practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(100L)).thenReturn(logs);
-        when(quizQuestionPoolApi.findAllById(anyCollection())).thenReturn(poolItems.subList(0, 1));
+        when(quizQuestionPoolApi.findPracticeEligibleItemsById(eq(course.getId()), anyCollection())).thenReturn(poolItems.subList(0, 1));
         when(practiceLogRepository.completeSessionWithLogs(eq(100L), eq(0.0), eq(1.0), any(ZonedDateTime.class), eq(logs))).thenReturn(false);
 
         assertThatThrownBy(() -> practiceQuizService.submitPracticeSession(course.getId(), 100L, student, new PracticeSubmissionDTO(List.of())))
@@ -211,7 +212,7 @@ class PracticeQuizServiceTest {
     }
 
     @Test
-    void testSubmitAndReviewSkipQuestionsWhosePoolItemWasDeleted() {
+    void testSubmitSkipsWithdrawnItemsAndReviewUsesOnlyGradedSnapshotsFromVisibleUnits() {
         PracticeSession session = createUnfinishedSession();
         PracticeLog kept = createLog(session, 1L, poolItems.getFirst().getId());
         PracticeLog deleted = createLog(session, 2L, 999L);
@@ -219,7 +220,7 @@ class PracticeQuizServiceTest {
 
         when(practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(100L, course.getId(), student.getId())).thenReturn(session);
         when(practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(100L)).thenReturn(logs);
-        when(quizQuestionPoolApi.findAllById(anyCollection())).thenReturn(poolItems.subList(0, 1));
+        when(quizQuestionPoolApi.findPracticeEligibleItemsById(eq(course.getId()), anyCollection())).thenReturn(poolItems.subList(0, 1));
         when(practiceLogRepository.completeSessionWithLogs(eq(100L), eq(0.0), eq(1.0), any(ZonedDateTime.class), eq(logs))).thenReturn(true);
 
         PracticeSessionReviewDTO review = practiceQuizService.submitPracticeSession(course.getId(), 100L, student, new PracticeSubmissionDTO(List.of()));
@@ -228,9 +229,15 @@ class PracticeQuizServiceTest {
         assertThat(review.questions()).hasSize(1);
         assertThat(review.questions().getFirst().question()).isNotNull();
 
+        assertThat(kept.getQuestionSnapshot()).isEqualTo(poolItems.getFirst().getQuestion());
+        assertThat(deleted.getQuestionSnapshot()).isNull();
+        poolItems.getFirst().setQuestion(null);
+        when(quizQuestionPoolApi.findVisiblePracticeLectureUnitIds(course.getId(), Set.of(200L))).thenReturn(Set.of(200L)).thenReturn(Set.of());
+
         PracticeSessionReviewDTO laterReview = practiceQuizService.getPracticeSessionForReview(course.getId(), 100L, student);
-        assertThat(laterReview.questions()).hasSize(1);
-        assertThat(laterReview.questions().getFirst().question().id()).isEqualTo(poolItems.getFirst().getId());
+        assertThat(laterReview).isEqualTo(review);
+        assertThat(practiceQuizService.getPracticeSessionForReview(course.getId(), 100L, student).questions()).isEmpty();
+        verify(quizQuestionPoolApi).findPracticeEligibleItemsById(eq(course.getId()), anyCollection());
     }
 
     @Test
@@ -240,7 +247,7 @@ class PracticeQuizServiceTest {
 
         when(practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(100L, course.getId(), student.getId())).thenReturn(session);
         when(practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(100L)).thenReturn(logs);
-        when(quizQuestionPoolApi.findAllById(anyCollection())).thenReturn(poolItems.subList(0, 1));
+        when(quizQuestionPoolApi.findPracticeEligibleItemsById(eq(course.getId()), anyCollection())).thenReturn(poolItems.subList(0, 1));
 
         PracticeSessionDTO resumed = practiceQuizService.getUnfinishedSession(course.getId(), 100L, student);
 

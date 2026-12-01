@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261201143726-01-practice-question-snapshot" author="maximiliananzinger">
+        <comment>Keep each graded question and the source unit whose visibility governs access to its review.</comment>
+        <addColumn tableName="practice_log">
+            <column name="lecture_unit_id" type="bigint"/>
+            <column name="question_snapshot" type="json"/>
+        </addColumn>
+        <update tableName="practice_log">
+            <column name="lecture_unit_id" valueComputed="(SELECT item.lecture_unit_id FROM quiz_question_pool_item item WHERE item.id = practice_log.pool_item_id)"/>
+            <column name="question_snapshot" valueComputed="(SELECT item.question FROM quiz_question_pool_item item WHERE item.id = practice_log.pool_item_id)"/>
+            <where>answered_at IS NOT NULL</where>
+        </update>
+        <rollback>
+            <dropColumn tableName="practice_log" columnName="question_snapshot"/>
+            <dropColumn tableName="practice_log" columnName="lecture_unit_id"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

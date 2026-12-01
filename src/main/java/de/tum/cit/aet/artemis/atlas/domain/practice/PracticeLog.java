@@ -11,11 +11,13 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 
 /**
  * A PracticeLog records the delivery of a single quiz question from the AI Quiz Question Pool within a PracticeSession.
@@ -34,6 +36,14 @@ public class PracticeLog extends DomainObject {
 
     @Column(name = "pool_item_id", nullable = false)
     private Long poolItemId;
+
+    @Column(name = "lecture_unit_id")
+    private @Nullable Long lectureUnitId;
+
+    /** The question and solution as graded, even if an overnight build replaces the pool item. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "question_snapshot", columnDefinition = "json")
+    private @Nullable GeneratedQuizQuestionDTO questionSnapshot;
 
     @Column(name = "competency_id")
     private Long competencyId;
@@ -64,6 +74,23 @@ public class PracticeLog extends DomainObject {
 
     public void setPoolItemId(Long poolItemId) {
         this.poolItemId = poolItemId;
+    }
+
+    public @Nullable Long getLectureUnitId() {
+        return lectureUnitId;
+    }
+
+    public @Nullable GeneratedQuizQuestionDTO getQuestionSnapshot() {
+        return questionSnapshot;
+    }
+
+    /**
+     * @param lectureUnitId the source unit whose current visibility governs review access
+     * @param question      the exact question and solution used for grading
+     */
+    public void snapshotQuestion(long lectureUnitId, GeneratedQuizQuestionDTO question) {
+        this.lectureUnitId = lectureUnitId;
+        this.questionSnapshot = question;
     }
 
     public void setCompetencyId(Long competencyId) {
