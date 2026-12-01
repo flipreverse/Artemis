@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.core.api.AbstractApi;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 
 /**
@@ -27,8 +28,19 @@ public class QuizQuestionPoolApi implements AbstractApi {
 
     private final QuizQuestionPoolItemRepository itemRepository;
 
-    public QuizQuestionPoolApi(QuizQuestionPoolItemRepository itemRepository) {
+    private final HyperionCourseSettingsRepository settingsRepository;
+
+    public QuizQuestionPoolApi(QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsRepository settingsRepository) {
         this.itemRepository = itemRepository;
+        this.settingsRepository = settingsRepository;
+    }
+
+    /**
+     * @param courseId the ID of the course
+     * @return whether its instructors have enabled student practice
+     */
+    public boolean isStudentPracticeEnabled(long courseId) {
+        return settingsRepository.existsByCourseIdAndStudentPracticeEnabledTrue(courseId);
     }
 
     /**
@@ -40,6 +52,16 @@ public class QuizQuestionPoolApi implements AbstractApi {
      */
     public List<QuizQuestionPoolCandidateDTO> getPracticeEligibleQuestionCandidates(long courseId) {
         return itemRepository.findAllPracticeEligibleCandidatesByCourseId(courseId);
+    }
+
+    /**
+     * Checks eligibility without loading individual questions.
+     *
+     * @param courseId the ID of the course
+     * @return whether any question is currently eligible for student practice
+     */
+    public boolean hasPracticeEligibleQuestions(long courseId) {
+        return itemRepository.hasPracticeEligibleQuestions(courseId);
     }
 
     /**

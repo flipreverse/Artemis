@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -51,6 +53,9 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
     @Autowired
     private QuizQuestionPoolItemRepository quizQuestionPoolItemRepository;
+
+    @Autowired
+    private HyperionCourseSettingsRepository settingsRepository;
 
     @Autowired
     private FeatureToggleService featureToggleService;
@@ -147,7 +152,45 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void courseOptInControlsEveryPracticeEndpointAndPreservesSessions() throws Exception {
+        String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
+        assertThat(availableTabs().smartQuizzes()).isFalse();
+        request.post(practice + "/start", null, HttpStatus.FORBIDDEN);
+
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        assertThat(availableTabs().smartQuizzes()).isTrue();
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+        PracticeSessionDTO active = request.postWithResponseBody(practice + "/start", null, PracticeSessionDTO.class, HttpStatus.OK);
+        String session = practice + "/sessions/" + active.id();
+
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), false);
+        assertThat(availableTabs().smartQuizzes()).isFalse();
+        request.get(practice + "/ready", HttpStatus.FORBIDDEN, Boolean.class);
+        request.post(practice + "/start", null, HttpStatus.FORBIDDEN);
+        request.get(practice + "/current", HttpStatus.FORBIDDEN, PracticeSessionDTO.class);
+        request.get(practice + "/sessions", HttpStatus.FORBIDDEN, PracticeSessionSummaryDTO[].class);
+        request.get(session, HttpStatus.FORBIDDEN, PracticeSessionReviewDTO.class);
+        request.get(session + "/resume", HttpStatus.FORBIDDEN, PracticeSessionDTO.class);
+        request.post(session + "/submit", new PracticeSubmissionDTO(List.of()), HttpStatus.FORBIDDEN);
+
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        assertThat(request.get(session + "/resume", HttpStatus.OK, PracticeSessionDTO.class).id()).isEqualTo(active.id());
+        assertThat(request.get(practice + "/sessions", HttpStatus.OK, PracticeSessionSummaryDTO[].class)).singleElement()
+                .satisfies(summary -> assertThat(summary.completed()).isFalse());
+
+        lectureUnit.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        lectureUnitRepository.save(lectureUnit);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+    }
+
+    private CourseAvailableTabsDTO availableTabs() throws Exception {
+        return request.get("/api/course/courses/" + course.getId() + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testStartAndSubmitPracticeQuizFlow() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         // 1. Start practice session
         PracticeSessionDTO sessionDTO = request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/smart-quizzes/start", null, PracticeSessionDTO.class,
                 HttpStatus.OK);
@@ -213,13 +256,16 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testEndpointsBlockWhenFeatureToggleDisabled() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         featureToggleService.disableFeature(Feature.SmartQuizzes);
+        assertThat(availableTabs().smartQuizzes()).isFalse();
         request.post("/api/atlas/courses/" + course.getId() + "/smart-quizzes/start", null, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCrossCourseSessionAccessBlocked() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         PracticeSessionDTO sessionDTO = request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/smart-quizzes/start", null, PracticeSessionDTO.class,
                 HttpStatus.OK);
         // 1. Not enrolled in other course -> 403 Forbidden
@@ -230,6 +276,7 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         Course enrolledOtherCourse = courseUtilService.createCourse();
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         userUtilService.enrollUserInCourse(student, enrolledOtherCourse, CourseRole.STUDENT);
+        settingsRepository.updateStudentPracticeEnabled(enrolledOtherCourse.getId(), true);
         request.get("/api/atlas/courses/" + enrolledOtherCourse.getId() + "/smart-quizzes/sessions/" + sessionDTO.id(), HttpStatus.NOT_FOUND, PracticeSessionReviewDTO.class);
     }
 }

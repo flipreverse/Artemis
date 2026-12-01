@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.api.QuizQuestionPoolApi;
@@ -89,6 +91,7 @@ class PracticeQuizServiceTest {
 
         course = new Course();
         course.setId(20L);
+        lenient().when(quizQuestionPoolApi.isStudentPracticeEnabled(course.getId())).thenReturn(true);
 
         poolItems = new ArrayList<>();
         for (long i = 1; i <= 10; i++) {
@@ -279,7 +282,7 @@ class PracticeQuizServiceTest {
                 practiceAllocationPolicy, jsonMapper);
 
         assertThatThrownBy(() -> serviceWithoutPool.submitPracticeSession(course.getId(), 100L, student, new PracticeSubmissionDTO(List.of())))
-                .isInstanceOf(BadRequestAlertException.class).hasMessageContaining("not available");
+                .isInstanceOf(AccessForbiddenException.class);
 
         verify(practiceLogRepository, never()).completeSessionWithLogs(anyLong(), anyDouble(), anyDouble(), any(), anyList());
     }

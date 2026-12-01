@@ -179,6 +179,7 @@ describe('CourseOverviewComponent', () => {
         learningPaths: false,
         communication: false,
         training: false,
+        smartQuizzes: false,
         ...overrides,
     });
 
@@ -422,13 +423,27 @@ describe('CourseOverviewComponent', () => {
         expect(sidebarItems[4].title).toContain('FAQs');
     });
 
-    it('should include smart quizzes sidebar item only when atlas and smart quizzes feature are enabled', () => {
-        component.atlasEnabled = true;
+    it('shows Smart Quizzes only when both the course and platform enable student practice', () => {
+        component.availableTabs.set(availableTabs({ smartQuizzes: true }));
         component['smartQuizzesActive'].set(false);
         expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
 
         component['smartQuizzesActive'].set(true);
         expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
+
+        component.availableTabs.set(availableTabs());
+        expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
+    });
+
+    it('refreshes the course opt-in when an administrator enables Smart Quizzes during a visit', async () => {
+        scienceFeatureActive.next(false);
+        await component['initializeCourseOverviewComponent']();
+        expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
+
+        getCourseAvailableTabsStub.mockReturnValue(of(availableTabs({ smartQuizzes: true })));
+        scienceFeatureActive.next(true);
+
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
     });
 
     it('loads conversations when switching to message tab once', async () => {

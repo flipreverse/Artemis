@@ -104,6 +104,7 @@ describe('PracticeQuizComponent', () => {
         fixture = TestBed.createComponent(PracticeQuizComponent);
         component = fixture.componentInstance;
         practiceQuizService = TestBed.inject(PracticeQuizService);
+        vi.spyOn(practiceQuizService, 'isPracticeReady').mockReturnValue(of(true));
     });
 
     afterEach(() => {
@@ -144,6 +145,135 @@ describe('PracticeQuizComponent', () => {
         expect(component.currentSession()).toEqual(mockSession);
         expect(component.activeQuestions()).toHaveLength(1);
         expect(component.activeQuestions()[0].id).toBe(101);
+    });
+
+    it('shows a waiting state and keeps history available when no questions are eligible', () => {
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValue(of(false));
+        const start = vi.spyOn(practiceQuizService, 'startSession');
+
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]')).toBeNull();
+        expect(component.practiceReady()).toBe(false);
+        expect(component.pastSessions()).toEqual([mockSummary]);
+        component.startNewQuiz();
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('closes the practice view without requesting history or readiness when the current session is forbidden', () => {
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(throwError(() => ({ status: 403 })));
+        const history = vi.spyOn(practiceQuizService, 'getPastSessions');
+
+        fixture.detectChanges();
+
+        expect(component.state()).toBe('UNAVAILABLE');
+        expect(fixture.nativeElement.querySelector('[data-testid="practice-unavailable"]')).not.toBeNull();
+        expect(history).not.toHaveBeenCalled();
+        expect(practiceQuizService.isPracticeReady).not.toHaveBeenCalled();
+    });
+
+    it.each(['start', 'resume', 'review', 'submit', 'readiness', 'history'] as const)('clears loaded course data when %s is forbidden', (operation) => {
+        const denied = throwError(() => ({ status: 403 }));
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        const history = vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
+        component.ngOnInit();
+        component.setupQuizSession(mockSession);
+        component.setupReview(mockReview);
+
+        switch (operation) {
+            case 'start':
+                vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(denied);
+                component.startNewQuiz();
+                break;
+            case 'review':
+                vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(denied);
+                component.openReview(42);
+                break;
+            case 'resume':
+                vi.spyOn(practiceQuizService, 'resumeSession').mockReturnValue(denied);
+                component.resumeSession(42);
+                break;
+            case 'submit':
+                vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(denied);
+                component.submitQuiz();
+                break;
+            case 'history':
+                history.mockReturnValue(denied);
+                component.backToOverview();
+                break;
+            case 'readiness':
+                vi.mocked(practiceQuizService.isPracticeReady).mockReturnValue(denied);
+                component.backToOverview();
+                break;
+        }
+
+        expect(component.state()).toBe('UNAVAILABLE');
+        expect(component.currentSession()).toBeNull();
+        expect(component.reviewSession()).toBeNull();
+        expect(component.activeQuestions()).toEqual([]);
+        expect(component.reviewQuestions()).toEqual([]);
+        expect(component.reviewSelectedAnswerOptions()).toEqual({});
+        expect(component.questionScores()).toEqual({});
+        expect(component.pastSessions()).toEqual([]);
+        expect(component.practiceReady()).toBeUndefined();
+        expect(component.isSubmitting()).toBe(false);
+        expect(component.isLoading()).toBe(false);
+    });
+
+    it('keeps history and its review available if readiness fails, and prevents starting a quiz', () => {
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValue(throwError(() => ({ status: 503 })));
+        vi.spyOn(practiceQuizService, 'getSessionReview').mockReturnValue(of(mockReview));
+        const start = vi.spyOn(practiceQuizService, 'startSession');
+
+        fixture.detectChanges();
+        expect(component.pastSessions()).toEqual([mockSummary]);
+        expect(component.practiceReady()).toBeUndefined();
+        expect(fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]')).toBeNull();
+
+        component.openReview(mockSummary.id);
+        expect(component.reviewSession()).toEqual(mockReview);
+        component.startNewQuiz();
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('cancels the review readiness check before loading fresh overview data', () => {
+        const reviewReadiness = new Subject<boolean>();
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(of(mockReview));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValueOnce(reviewReadiness).mockReturnValue(of(true));
+
+        component.ngOnInit();
+        component.submitQuiz();
+        expect(component.state()).toBe('REVIEW');
+        expect(reviewReadiness.observed).toBe(true);
+        component.backToOverview();
+
+        expect(reviewReadiness.observed).toBe(false);
+        reviewReadiness.next(false);
+        reviewReadiness.error({ status: 403 });
+        expect(component.state()).toBe('OVERVIEW');
+        expect(component.practiceReady()).toBe(true);
+        expect(component.pastSessions()).toEqual([mockSummary]);
+    });
+
+    it('returns to the waiting state if the last question is withdrawn before starting', () => {
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([mockSummary]));
+        vi.mocked(practiceQuizService.isPracticeReady).mockReturnValueOnce(of(true)).mockReturnValue(of(false));
+        vi.spyOn(practiceQuizService, 'startSession').mockReturnValue(throwError(() => ({ error: { message: 'error.noQuestionsAvailable' } })));
+        const alert = vi.spyOn(TestBed.inject(AlertService), 'error');
+
+        component.ngOnInit();
+        component.startNewQuiz();
+
+        expect(component.practiceReady()).toBe(false);
+        expect(component.pastSessions()).toEqual([mockSummary]);
+        expect(component.errorMessage()).toBeNull();
+        expect(alert).not.toHaveBeenCalled();
     });
 
     it('should update selected options on onSelectedAnswerOptionsChange and report isAnswered', () => {

@@ -41,6 +41,18 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 @Conditional(HyperionEnabled.class)
 public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<QuizQuestionPoolItem, Long> {
 
+    String PRACTICE_ELIGIBLE_ITEMS = """
+            FROM QuizQuestionPoolItem item
+                JOIN LectureUnit lu ON item.lectureUnitId = lu.id
+            WHERE item.course.id = :courseId
+                AND (lu.releaseDate IS NULL OR lu.releaseDate <= CURRENT_TIMESTAMP)
+                AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
+                AND item.materialChanged = FALSE
+                AND item.question IS NOT NULL
+                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
+                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            """;
+
     /**
      * Returns one page of a course's items in pool order, optionally only those of one competency.
      *
@@ -71,18 +83,19 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO(item.id, item.competencyId, item.difficulty)
-            FROM QuizQuestionPoolItem item
-                JOIN LectureUnit lu ON item.lectureUnitId = lu.id
-            WHERE item.course.id = :courseId
-                AND (lu.releaseDate IS NULL OR lu.releaseDate <= CURRENT_TIMESTAMP)
-                AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
-                AND item.materialChanged = FALSE
-                AND item.question IS NOT NULL
-                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
-                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            """ + PRACTICE_ELIGIBLE_ITEMS + """
             ORDER BY item.competencyId, item.difficulty, item.itemIndex
             """)
     List<QuizQuestionPoolCandidateDTO> findAllPracticeEligibleCandidatesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Checks readiness without loading question contents.
+     *
+     * @param courseId the course being practised
+     * @return whether the pool contains an eligible question
+     */
+    @Query("SELECT EXISTS (" + PRACTICE_ELIGIBLE_ITEMS + ")")
+    boolean hasPracticeEligibleQuestions(@Param("courseId") long courseId);
 
     /**
      * Returns one page of the items flagged for review, those awaiting a decision first and then in pool order.

@@ -23,6 +23,7 @@ const tabs = (overrides: Partial<CourseAvailableTabs> = {}): CourseAvailableTabs
     learningPaths: false,
     communication: false,
     training: false,
+    smartQuizzes: false,
     ...overrides,
 });
 

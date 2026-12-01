@@ -65,7 +65,7 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
     private featureToggleService = inject(FeatureToggleService);
     private readonly destroyRef = inject(DestroyRef);
 
-    private readonly smartQuizzesActive = signal(false);
+    private readonly smartQuizzesActive = signal<boolean | undefined>(undefined);
 
     /**
      * Every page that does not bring its own sidebar gets the shell title bar, so the student overview matches course
@@ -209,8 +209,15 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
             .getFeatureToggleActive(FeatureToggle.SmartQuizzes)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe((isActive) => {
+                const wasActive = this.smartQuizzesActive();
                 this.smartQuizzesActive.set(isActive);
-                this.sidebarItems.set(this.getSidebarItems());
+                if (isActive && wasActive === false && this.courseId()) {
+                    // A course visited while the platform switch was off has a cached negative tab flag.
+                    this.courseAvailableTabsService.clear();
+                    this.reconcileAvailableTabs(this.courseId());
+                } else {
+                    this.sidebarItems.set(this.getSidebarItems());
+                }
             });
 
         this.courseActionItems.set(this.getCourseActionItems());
@@ -476,7 +483,7 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
             }
         }
 
-        if (this.atlasEnabled && this.smartQuizzesActive()) {
+        if (this.smartQuizzesActive() && tabs?.smartQuizzes) {
             const smartQuizzesItem = this.sidebarItemService.getSmartQuizzesItem();
             sidebarItems.push(smartQuizzesItem);
         }
